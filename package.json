@@ -1,0 +1,7 @@
+{
+  "name": "whatsapp-inquiry-assistant",
+  "version": "1.0.0",
+  "description": "n8n workflow that answers common WhatsApp inquiries and hands the rest to a human (sample data only)",
+  "scripts": { "test": "node --test", "build": "node build_workflow.js" },
+  "license": "MIT"
+}
