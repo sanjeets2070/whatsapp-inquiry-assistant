@@ -1,0 +1,15 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [{
+    "id": "100000000000001",
+    "changes": [{
+      "field": "messages",
+      "value": {
+        "messaging_product": "whatsapp",
+        "metadata": { "display_phone_number": "919000000001", "phone_number_id": "1234567890" },
+        "contacts": [{ "profile": { "name": "Aarav Mehta" }, "wa_id": "919876543210" }],
+        "messages": [{ "from": "919876543210", "id": "wamid.SAMPLE_TEXT_1", "timestamp": "1765000000", "type": "text", "text": { "body": "Price of denim jacket?" } }]
+      }
+    }]
+  }]
+}
