@@ -1,0 +1,155 @@
+{
+  "name": "WhatsApp inquiry assistant (demo)",
+  "nodes": [
+    {
+      "id": "a1b2c3d4-0001-4000-8000-000000000001",
+      "name": "WhatsApp webhook (messages)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "webhookId": "a1b2c3d4-1001-4000-8000-000000000001",
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp-inquiry",
+        "responseMode": "onReceived",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0002-4000-8000-000000000002",
+      "name": "Understand and reply",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Reply logic for the WhatsApp inquiry assistant.\n// Pure JavaScript, no dependencies. The same code runs inside the n8n Code node (see build_workflow.js)\n// and in the tests (node --test). All sample data is fictional.\n\nconst CONFIG = {\n  shopName: \"Style Outlet\",\n  ownerNumber: \"919000000000\",            // gets a heads-up when a human is needed (country code, no +)\n  graphVersion: \"v21.0\",                  // use the current version shown in Meta's developer docs\n  hours: \"We are open 10 am to 7 pm, Monday to Saturday.\",\n  delivery: \"We ship across India. Delivery usually takes 3 to 7 working days. Cash on delivery is available on most pincodes.\",\n  returns: \"Exchanges are accepted within 7 days if the tags are on. Please send a photo of the item and your order number.\",\n  payment: \"You can pay by UPI or choose cash on delivery. For some orders we ask for a small advance by UPI.\",\n  products: [\n    { name: \"Cotton Shirt\", aliases: [\"shirt\", \"cotton shirt\"], price: 999, sizes: { M: true, L: true, XL: false } },\n    { name: \"Denim Jacket\", aliases: [\"jacket\", \"denim jacket\"], price: 2499, sizes: { M: false, L: true } },\n    { name: \"Hoodie\", aliases: [\"hoodie\", \"hoodies\"], price: 1499, sizes: { M: true, L: true } },\n    { name: \"Track Pants\", aliases: [\"track pant\", \"track pants\", \"trackpant\", \"joggers\"], price: 699, sizes: { M: true, L: true } },\n  ],\n};\n\nconst INTENTS = [\n  [\"optout\",   /\\b(stop|unsubscribe|opt ?out)\\b/],\n  [\"complaint\", /\\b(complain\\w*|wrong|damaged|broken|defective|not received|didn'?t receive|never came|fake|cheat\\w*|refund)\\b/],\n  [\"order\",    /\\b(order|buy|book|purchase|lena hai|lene hai|chahiye|chahie|le lunga|le lungi)\\b/],\n  [\"returns\",  /\\b(return|exchange|replace\\w*|badalna|wapas)\\b/],\n  [\"price\",    /\\b(price|prices|rate|cost|kitna|kitne|how much|kya rate|mrp)\\b/],\n  [\"availability\", /\\b(available|availability|in stock|stock|hai kya|milega|milegi|size)\\b/],\n  [\"delivery\", /\\b(delivery|deliver|shipping|ship|courier|kab tak|how long|kitne din|tracking)\\b/],\n  [\"payment\",  /\\b(cod|cash on delivery|upi|payment|pay|advance)\\b/],\n  [\"hours\",    /\\b(timing|timings|open|close|hours|kab khulta|location|where|kahan|address of (the )?shop)\\b/],\n  [\"greeting\", /^(hi+|hello+|hey+|namaste|namaskar|good (morning|afternoon|evening)|hii+)\\b/],\n];\n\nconst normalise = (s) => String(s || \"\").toLowerCase().replace(/\\s+/g, \" \").trim();\nconst money = (n) => \"Rs \" + Number(n).toLocaleString(\"en-IN\");\n\nfunction classify(text) {\n  const t = normalise(text);\n  for (const [intent, re] of INTENTS) if (re.test(t)) return intent;\n  return \"unknown\";\n}\n\nfunction findProduct(text, products) {\n  const t = \" \" + normalise(text).replace(/[^a-z0-9 ]/g, \" \") + \" \";\n  let best = null;\n  for (const p of products) {\n    for (const alias of p.aliases.concat([p.name.toLowerCase()])) {\n      if (t.includes(\" \" + alias + \" \") && (!best || alias.length > best.len)) best = { product: p, len: alias.length };\n    }\n  }\n  return best ? best.product : null;\n}\n\nfunction findSize(text) {\n  const m = normalise(text).toUpperCase().match(/\\b(?:SIZE )?(XXS|XS|S|M|L|XL|XXL|XXXL)\\b/);\n  return m ? m[1] : \"\";\n}\n\nconst MENU = (c) =>\n  `Hi! Welcome to ${c.shopName}. I can help with prices, availability, delivery, payment and exchanges. ` +\n  `To place an order, just type the items and sizes you want. What would you like to know?`;\n\nconst ORDER_PROMPT =\n  \"Great! To place your order please send: 1) items and sizes, 2) your name, 3) full delivery address with pincode, \" +\n  \"4) mobile number, 5) COD or UPI. Our team will confirm it shortly.\";\n\n// Returns { intent, reply, handoff } for one customer message.\nfunction answer(text, config) {\n  const c = config || CONFIG;\n  const intent = classify(text);\n  const product = findProduct(text, c.products);\n  const size = findSize(text);\n  switch (intent) {\n    case \"optout\":\n      return { intent, reply: \"Okay, we will not message you further. Message us any time if you need help.\", handoff: false };\n    case \"complaint\":\n      return { intent, reply: \"Sorry about that. I have passed this to our team and someone will reply to you personally. Please share your order number and a photo if you have one.\", handoff: true };\n    case \"order\":\n      return { intent, reply: ORDER_PROMPT, handoff: true };\n    case \"returns\":\n      return { intent, reply: c.returns, handoff: true };\n    case \"price\":\n      if (product) return { intent, reply: `${product.name} is ${money(product.price)}. Tell me your size and I will check it for you.`, handoff: false };\n      return { intent, reply: \"Which product would you like the price of? For example: Cotton Shirt, Denim Jacket, Hoodie or Track Pants.\", handoff: false };\n    case \"availability\":\n      if (!product) return { intent, reply: \"Which product are you asking about? For example: Cotton Shirt, Denim Jacket, Hoodie or Track Pants.\", handoff: false };\n      if (size && size in product.sizes) {\n        return product.sizes[size]\n          ? { intent, reply: `Yes, ${product.name} in ${size} is available at ${money(product.price)}. Reply with your details if you would like to order.`, handoff: false }\n          : { intent, reply: `Sorry, ${product.name} in ${size} is out of stock right now. Sizes available: ${Object.keys(product.sizes).filter((s) => product.sizes[s]).join(\", \") || \"none at the moment\"}.`, handoff: false };\n      }\n      return { intent, reply: `${product.name} is ${money(product.price)}. Sizes available: ${Object.keys(product.sizes).filter((s) => product.sizes[s]).join(\", \") || \"none at the moment\"}.`, handoff: false };\n    case \"delivery\":\n      return { intent, reply: c.delivery, handoff: false };\n    case \"payment\":\n      return { intent, reply: c.payment, handoff: false };\n    case \"hours\":\n      return { intent, reply: c.hours, handoff: false };\n    case \"greeting\":\n      return { intent, reply: MENU(c), handoff: false };\n    default:\n      return { intent: \"unknown\", reply: \"Thanks for your message. I have passed it to our team and someone will get back to you soon.\", handoff: true };\n  }\n}\n\n// Pull the messages out of a Meta WhatsApp Cloud API webhook body.\nfunction extractMessages(body) {\n  const out = [];\n  for (const entry of (body && body.entry) || []) {\n    for (const change of entry.changes || []) {\n      const v = change.value || {};\n      const names = {};\n      for (const ct of v.contacts || []) names[ct.wa_id] = (ct.profile && ct.profile.name) || \"\";\n      for (const m of v.messages || []) {\n        out.push({\n          id: m.id, from: m.from, name: names[m.from] || \"\", type: m.type,\n          text: m.type === \"text\" ? (m.text && m.text.body) || \"\" : \"\",\n          phoneNumberId: v.metadata && v.metadata.phone_number_id,\n        });\n      }\n    }\n  }\n  return out;   // status updates (sent, delivered, read) have no \"messages\" and are ignored\n}\n\n// Main entry: webhook body in, list of WhatsApp messages to send out.\n// `seen` is an object used to ignore messages Meta delivers twice (kept in n8n static data).\nfunction buildReplies(body, seen, config) {\n  const c = config || CONFIG;\n  const store = seen || {};\n  store.ids = store.ids || [];\n  const sends = [];\n  for (const msg of extractMessages(body)) {\n    if (msg.id && store.ids.includes(msg.id)) continue;\n    if (msg.id) store.ids = store.ids.concat(msg.id).slice(-500);\n    let res;\n    if (msg.type === \"text\") res = answer(msg.text, c);\n    else res = { intent: \"media\", reply: \"Thanks, we have received your message. Our team will check it and reply soon.\", handoff: true };\n    const url = `https://graph.facebook.com/${c.graphVersion}/${msg.phoneNumberId}/messages`;\n    sends.push({ kind: \"customer\", to: msg.from, text: res.reply, intent: res.intent, url });\n    if (res.handoff && c.ownerNumber) {\n      const who = msg.name ? `${msg.name} (+${msg.from})` : `+${msg.from}`;\n      const what = msg.type === \"text\" ? `\"${msg.text.slice(0, 200)}\"` : `a ${msg.type} message`;\n      sends.push({ kind: \"owner\", to: c.ownerNumber, text: `Needs a human: ${who} sent ${what} [${res.intent}]. Reply to them on WhatsApp.`, intent: res.intent, url });\n    }\n  }\n  return sends;\n}\n\nif (typeof module !== \"undefined\") module.exports = { CONFIG, classify, findProduct, findSize, answer, extractMessages, buildReplies };\n\n// ---- n8n glue ----\nconst seen = $getWorkflowStaticData('global');            // remembers message ids so repeat deliveries are ignored\nconst sends = buildReplies($input.first().json.body, seen);\nreturn sends.map((s) => ({ json: s }));\n"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0003-4000-8000-000000000003",
+      "name": "Send WhatsApp message",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.url }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.to, type: 'text', text: { body: $json.text } }) }}",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0004-4000-8000-000000000004",
+      "name": "WhatsApp webhook (verify)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        220
+      ],
+      "webhookId": "a1b2c3d4-1004-4000-8000-000000000004",
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "whatsapp-inquiry",
+        "responseMode": "responseNode",
+        "options": {}
+      }
+    },
+    {
+      "id": "a1b2c3d4-0005-4000-8000-000000000005",
+      "name": "Check verify token",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        220
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Meta calls this URL once with GET to check you own it. Change the token, then use the same one in Meta's dashboard.\nconst VERIFY_TOKEN = \"change-me\";\nconst q = $input.first().json.query || {};\nif (q[\"hub.mode\"] !== \"subscribe\" || q[\"hub.verify_token\"] !== VERIFY_TOKEN) {\n  throw new Error(\"Verification failed: token does not match\");\n}\nreturn [{ json: { challenge: q[\"hub.challenge\"] } }];\n"
+      }
+    },
+    {
+      "id": "a1b2c3d4-0006-4000-8000-000000000006",
+      "name": "Answer verification",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        220
+      ],
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.challenge }}",
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "WhatsApp webhook (messages)": {
+      "main": [
+        [
+          {
+            "node": "Understand and reply",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Understand and reply": {
+      "main": [
+        [
+          {
+            "node": "Send WhatsApp message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "WhatsApp webhook (verify)": {
+      "main": [
+        [
+          {
+            "node": "Check verify token",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check verify token": {
+      "main": [
+        [
+          {
+            "node": "Answer verification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
