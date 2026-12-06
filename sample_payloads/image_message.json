@@ -1,0 +1,15 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [{
+    "id": "100000000000001",
+    "changes": [{
+      "field": "messages",
+      "value": {
+        "messaging_product": "whatsapp",
+        "metadata": { "display_phone_number": "919000000001", "phone_number_id": "1234567890" },
+        "contacts": [{ "profile": { "name": "Priya Sharma" }, "wa_id": "919123456789" }],
+        "messages": [{ "from": "919123456789", "id": "wamid.SAMPLE_IMG_1", "timestamp": "1765000100", "type": "image", "image": { "id": "999", "mime_type": "image/jpeg" } }]
+      }
+    }]
+  }]
+}
